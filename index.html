@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Find Scheme Details | FinTrust Creations</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:16px;background:#f4f6f8;font-family:Arial}
+.nav-card{max-width:500px;margin:auto;background:#fff;padding:20px;border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.08)}
+.header{display:flex;align-items:center;gap:12px}
+.logo{width:44px;height:44px;border-radius:50%;background:#18a572;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:bold}
+.brand{font-size:20px;font-weight:bold;color:#18a572}
+h2{text-align:center;color:#2e7d32}
+.nav-input{width:100%;padding:12px;font-size:16px;border:1px solid #ccc;border-radius:8px}
+.suggestions{display:none;border:1px solid #ddd;border-radius:8px;margin-top:6px;max-height:180px;overflow:auto}
+.suggestion-item{padding:10px;border-bottom:1px solid #eee;cursor:pointer}
+.suggestion-item:hover{background:#f1f8f4}
+.nav-btn{width:100%;margin-top:12px;padding:12px;font-size:16px;border:none;border-radius:8px;color:#fff;background:#2e7d32}
+.whatsapp-btn{background:#25D366}
+.email-btn{background:#1976D2}
+.result{margin-top:15px;font-size:14px}
+table{width:100%;border-collapse:collapse;margin-top:10px}
+th,td{border:1px solid #ddd;padding:8px}
+th{background:#e8f5e9}
+.footer{text-align:center;font-size:12px;color:#777;margin-top:16px}
+.error{text-align:center;color:#c62828}
+</style>
+</head>
+
+<body>
+<div class="nav-card">
+
+<div class="header">
+  <div class="logo">FC</div>
+  <div class="brand">FinTrust Creations</div>
+</div>
+
+<h2>Find Scheme Details</h2>
+
+<input id="schemeInput" class="nav-input" placeholder="Type scheme name" autocomplete="off">
+<div id="suggestions" class="suggestions"></div>
+
+<button class="nav-btn" onclick="fetchNAV()">Get Scheme Details</button>
+
+<div id="output" class="result"></div>
+
+<button id="waBtn" class="nav-btn whatsapp-btn" style="display:none" onclick="shareWhatsApp()">📤 Share on WhatsApp</button>
+<button id="emailBtn" class="nav-btn email-btn" style="display:none" onclick="shareEmail()">📧 Share via Email</button>
+
+<div id="error" class="error"></div>
+
+<div class="footer">
+© <span id="year"></span> FinTrust Creations. All rights reserved.<br>
+Mutual fund investments are subject to market risks.
+</div>
+
+</div>
+
+<script>
+document.getElementById("year").textContent=new Date().getFullYear();
+
+let schemes=[],selectedCode="",shareText="",emailSubject="",emailBody="";
+
+fetch("https://api.mfapi.in/mf").then(r=>r.json()).then(d=>schemes=d);
+
+const input=document.getElementById("schemeInput");
+const suggestions=document.getElementById("suggestions");
+
+input.addEventListener("input",()=>{
+  const q=input.value.toLowerCase();
+  suggestions.innerHTML="";
+  selectedCode="";
+  if(q.length<3){suggestions.style.display="none";return;}
+  schemes.filter(s=>s.schemeName.toLowerCase().includes(q)).slice(0,10).forEach(s=>{
+    const d=document.createElement("div");
+    d.className="suggestion-item";
+    d.textContent=s.schemeName;
+    d.onclick=()=>{
+      input.value=s.schemeName;
+      selectedCode=s.schemeCode;
+      suggestions.style.display="none";
+    };
+    suggestions.appendChild(d);
+  });
+  suggestions.style.display="block";
+});
+
+function parseDate(d){const p=d.split("-");return new Date(p[2],p[1]-1,p[0])}
+function findNAV(list,date){return list.find(n=>parseDate(n.date)<=date)}
+function cagr(c,p,y){return ((c/p)**(1/y)-1)*100}
+function getReturn(list,latest,y){
+  const t=new Date();t.setFullYear(t.getFullYear()-y);
+  const o=findNAV(list,t);
+  return o?cagr(latest.nav,o.nav,y).toFixed(2)+"%":"NA";
+}
+
+function fetchNAV(){
+  const out=document.getElementById("output");
+  const err=document.getElementById("error");
+  out.innerHTML="";err.textContent="";
+  waBtn.style.display=emailBtn.style.display="none";
+
+  if(!selectedCode){err.textContent="Please select a scheme";return;}
+
+  fetch("https://api.mfapi.in/mf/"+selectedCode).then(r=>r.json()).then(d=>{
+    const latest=findNAV(d.data,new Date());
+
+    const r1=getReturn(d.data,latest,1),
+          r3=getReturn(d.data,latest,3),
+          r5=getReturn(d.data,latest,5),
+          r10=getReturn(d.data,latest,10),
+          r15=getReturn(d.data,latest,15);
+
+    out.innerHTML=`
+<strong>Scheme:</strong> ${d.meta.scheme_name}<br>
+<strong>Fund House:</strong> ${d.meta.fund_house}<br>
+<strong>Category:</strong> ${d.meta.scheme_category}<br>
+<strong>Latest NAV:</strong> ₹${latest.nav} (${latest.date})
+
+<table>
+<tr><th>Period</th><th>Returns</th></tr>
+<tr><td>1Y</td><td>${r1}</td></tr>
+<tr><td>3Y</td><td>${r3}</td></tr>
+<tr><td>5Y</td><td>${r5}</td></tr>
+<tr><td>10Y</td><td>${r10}</td></tr>
+<tr><td>15Y</td><td>${r15}</td></tr>
+</table>`;
+
+shareText =
+`Mutual Fund Scheme Details
+
+${d.meta.scheme_name}
+Fund House: ${d.meta.fund_house}
+Category: ${d.meta.scheme_category}
+
+Latest NAV: Rs. ${latest.nav} (${latest.date})
+
+Returns (CAGR):
+1Y: ${r1}
+3Y: ${r3}
+5Y: ${r5}
+10Y: ${r10}
+15Y: ${r15}
+
+- FinTrust Creations`;
+
+emailSubject="Mutual Fund Scheme Details - "+d.meta.scheme_name;
+emailBody=shareText;
+
+waBtn.style.display=emailBtn.style.display="block";
+input.value="";selectedCode="";
+});
+}
+
+function shareWhatsApp(){
+  window.open("https://wa.me/?text="+encodeURIComponent(shareText),"_blank");
+}
+function shareEmail(){
+  location.href="mailto:?subject="+encodeURIComponent(emailSubject)+"&body="+encodeURIComponent(emailBody);
+}
+</script>
+
+<!-- BACK BUTTON - LEFT ARROW (Same style as scroll top) -->
+<style>
+#backBtn {
+  position: fixed;
+  left: 20px;
+  bottom: 25px;
+  width: 55px;
+  height: 55px;
+  background-color: #f2f2f2;  /* off-white */
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+  box-shadow: 0 4px 10px rgba(0,0,0,0.25);
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.3s ease;
+}
+
+#backBtn svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: #000000;      /* BLACK arrow */
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Hover effect */
+#backBtn:hover {
+  background-color: #e6e6e6;
+  box-shadow: 0 6px 15px rgba(0,0,0,0.3);
+}
+</style>
+
+<a href="https://rethna1.github.io/fintrust130/" id="backBtn" title="Back">
+  <svg viewBox="0 0 24 24">
+    <!-- LEFT POINTING ARROW (same style as scroll button) -->
+    <path d="M15 6l-6 6 6 6" />
+  </svg>
+</a>
+
+</body>
+</html>
